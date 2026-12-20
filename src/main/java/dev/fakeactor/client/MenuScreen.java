@@ -120,7 +120,7 @@ public class MenuScreen extends Screen {
 		px = 8 + lw + 10;
 		pw = Math.max(100, width - px - 8);
 
-		int tw = Math.min(92, (width - 16) / 4 - 4);
+		int tw = Math.min(92, (width - 100) / 4 - 4);
 		int x = 8;
 		for (Tab t : Tab.values()) {
 			final Tab tt = t;
@@ -130,6 +130,7 @@ public class MenuScreen extends Screen {
 			});
 			x += tw + 4;
 		}
+		add(width - 78, 6, 70, 18, "? Туториал", () -> client.setScreen(new TutorialScreen(this)));
 		switch (tab) {
 			case ACTORS -> buildActors();
 			case ANIMS -> buildAnims();

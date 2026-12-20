@@ -13,6 +13,7 @@ import org.lwjgl.glfw.GLFW;
 
 public class FakeActorClient implements ClientModInitializer {
 	private static KeyBinding menuKey, pointKey, stopKey;
+	private static int tutorialDelay;
 
 	@Override
 	public void onInitializeClient() {
@@ -22,6 +23,9 @@ public class FakeActorClient implements ClientModInitializer {
 		stopKey = KeyBindingHelper.registerKeyBinding(new KeyBinding("key.fakeactor.stop", InputUtil.Type.KEYSYM, GLFW.GLFW_KEY_O, "category.fakeactor"));
 
 		ClientTickEvents.END_CLIENT_TICK.register(mc -> {
+			if (mc.player != null && mc.world != null && mc.currentScreen == null && !ClientSettings.tutorialSeen()) {
+				if (++tutorialDelay > 80) mc.setScreen(new TutorialScreen(null));
+			}
 			while (menuKey.wasPressed()) {
 				if (mc.currentScreen == null && mc.player != null) mc.setScreen(new MenuScreen());
 			}
