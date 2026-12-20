@@ -183,7 +183,19 @@ public final class ActorCommand {
 		ServerCommandSource src = c.getSource();
 		Config cfg = Config.load();
 		if (cfg.apiKey().isBlank()) {
-			throw err("Нет API-ключа. Впишите anthropicApiKey в " + Config.path() + " или задайте переменную ANTHROPIC_API_KEY");
+			// Без ключа работает простой разбор русских фраз
+			OfflinePlanner.Result r = OfflinePlanner.plan(getString(c, "prompt"));
+			if (r.lines().isEmpty()) {
+				throw err("Не понял. Без ИИ-ключа понимаю простые фразы, например: «подойди ко мне, скажи привет, превратись в крипера». Или используйте /actor do. Полный ИИ: впишите anthropicApiKey в " + Config.path());
+			}
+			String script = String.join("\n", r.lines());
+			List<String> perrs = new ArrayList<>();
+			List<Action> pacts = Script.parse(script, perrs);
+			a.setActions(pacts);
+			src.sendFeedback(() -> Text.literal("Простой режим (без ИИ-ключа), план:\n" + script).formatted(Formatting.GRAY), false);
+			for (String u : r.unknown()) src.sendError(Text.literal("Не понял: «" + u + "»"));
+			for (String e : perrs) src.sendError(Text.literal("Пропущено: " + e));
+			return pacts.size();
 		}
 		MinecraftServer server = src.getServer();
 		ok(src, a.actorName + " думает...");
