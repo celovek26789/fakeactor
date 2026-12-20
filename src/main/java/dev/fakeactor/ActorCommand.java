@@ -1,0 +1,205 @@
+package dev.fakeactor;
+
+import com.mojang.authlib.properties.Property;
+import com.mojang.brigadier.CommandDispatcher;
+import com.mojang.brigadier.context.CommandContext;
+import com.mojang.brigadier.exceptions.CommandSyntaxException;
+import com.mojang.brigadier.exceptions.SimpleCommandExceptionType;
+import com.mojang.brigadier.suggestion.SuggestionProvider;
+import net.minecraft.command.CommandSource;
+import net.minecraft.registry.Registries;
+import net.minecraft.server.MinecraftServer;
+import net.minecraft.server.command.ServerCommandSource;
+import net.minecraft.server.network.ServerPlayerEntity;
+import net.minecraft.server.world.ServerWorld;
+import net.minecraft.text.Text;
+import net.minecraft.util.Formatting;
+import net.minecraft.util.math.Vec2f;
+import net.minecraft.util.math.Vec3d;
+
+import java.util.*;
+
+import static com.mojang.brigadier.arguments.StringArgumentType.getString;
+import static com.mojang.brigadier.arguments.StringArgumentType.greedyString;
+import static com.mojang.brigadier.arguments.StringArgumentType.word;
+import static net.minecraft.server.command.CommandManager.argument;
+import static net.minecraft.server.command.CommandManager.literal;
+
+public final class ActorCommand {
+	private ActorCommand() {
+	}
+
+	private static final SuggestionProvider<ServerCommandSource> NAMES =
+			(c, b) -> CommandSource.suggestMatching(FakeActorMod.MANAGER.names(), b);
+
+	private static final SuggestionProvider<ServerCommandSource> MORPHS = (c, b) -> {
+		List<String> l = new ArrayList<>();
+		l.add("off");
+		Registries.ENTITY_TYPE.getIds().forEach(i -> {
+			if (i.getNamespace().equals("minecraft") && !i.getPath().equals("player")) l.add(i.getPath());
+		});
+		l.addAll(Arrays.asList(c.getSource().getServer().getPlayerNames()));
+		return CommandSource.suggestMatching(l, b);
+	};
+
+	private static CommandSyntaxException err(String m) {
+		return new SimpleCommandExceptionType(Text.literal(m)).create();
+	}
+
+	private static void ok(ServerCommandSource s, String m) {
+		s.sendFeedback(() -> Text.literal(m), false);
+	}
+
+	public static void register(CommandDispatcher<ServerCommandSource> d) {
+		d.register(literal("actor")
+				.requires(s -> s.hasPermissionLevel(2) || s.getServer().isSingleplayer())
+				.then(literal("help").executes(c -> {
+					ok(c.getSource(), "/actor spawn <имя> [ник-для-скина] · remove · removeall · list\n"
+							+ "/actor do <имя> <сценарий> · ai <имя> <текст> · stop <имя>\n"
+							+ "/actor skin <имя> <ник> · morph <имя> <моб|ник|off> · tp <имя> · nametag <имя> on|off\n"
+							+ "Команды сценария (через ; или с новой строки):\n" + Script.HELP);
+					return 1;
+				}))
+				.then(literal("spawn")
+						.then(argument("name", word())
+								.executes(c -> spawn(c, null))
+								.then(argument("skin", word()).executes(c -> spawn(c, getString(c, "skin"))))))
+				.then(literal("remove")
+						.then(argument("name", word()).suggests(NAMES).executes(c -> {
+							ActorPlayer a = actor(c);
+							FakeActorMod.MANAGER.remove(a);
+							ok(c.getSource(), "Удалён " + a.actorName);
+							return 1;
+						})))
+				.then(literal("removeall").executes(c -> {
+					int n = FakeActorMod.MANAGER.all().size();
+					FakeActorMod.MANAGER.removeAll();
+					ok(c.getSource(), "Удалено: " + n);
+					return n;
+				}))
+				.then(literal("list").executes(c -> {
+					Collection<ActorPlayer> all = FakeActorMod.MANAGER.all();
+					if (all.isEmpty()) ok(c.getSource(), "Фейк-игроков нет");
+					for (ActorPlayer a : all) {
+						ok(c.getSource(), a.actorName + " — " + String.format("%.0f %.0f %.0f", a.getX(), a.getY(), a.getZ())
+								+ (a.morphId != null ? ", моб: " + a.morphId.getPath() : "")
+								+ (a.isBusy() ? ", занят" : ""));
+					}
+					return all.size();
+				}))
+				.then(literal("stop")
+						.then(argument("name", word()).suggests(NAMES).executes(c -> {
+							actor(c).stopActions();
+							ok(c.getSource(), "Остановлен");
+							return 1;
+						})))
+				.then(literal("do")
+						.then(argument("name", word()).suggests(NAMES)
+								.then(argument("script", greedyString()).executes(ActorCommand::runScript))))
+				.then(literal("ai")
+						.then(argument("name", word()).suggests(NAMES)
+								.then(argument("prompt", greedyString()).executes(ActorCommand::runAi))))
+				.then(literal("skin")
+						.then(argument("name", word()).suggests(NAMES)
+								.then(argument("nick", word()).executes(c -> side(c, "skin " + getString(c, "nick"))))))
+				.then(literal("morph")
+						.then(argument("name", word()).suggests(NAMES)
+								.then(argument("target", word()).suggests(MORPHS)
+										.executes(c -> side(c, "morph " + getString(c, "target"))))))
+				.then(literal("tp")
+						.then(argument("name", word()).suggests(NAMES).executes(c -> side(c, "tp me"))))
+				.then(literal("nametag")
+						.then(argument("name", word()).suggests(NAMES)
+								.then(literal("on").executes(c -> side(c, "nametag on")))
+								.then(literal("off").executes(c -> side(c, "nametag off"))))));
+	}
+
+	private static ActorPlayer actor(CommandContext<ServerCommandSource> c) throws CommandSyntaxException {
+		ActorPlayer a = FakeActorMod.MANAGER.get(getString(c, "name"));
+		if (a == null) throw err("Нет фейк-игрока с таким именем. Список: /actor list");
+		ServerPlayerEntity sp = c.getSource().getPlayer();
+		if (sp != null) a.ownerId = sp.getUuid();
+		return a;
+	}
+
+	/** Мгновенные команды выполняются параллельно основному сценарию. */
+	private static int side(CommandContext<ServerCommandSource> c, String script) throws CommandSyntaxException {
+		ActorPlayer a = actor(c);
+		List<String> errs = new ArrayList<>();
+		for (Action act : Script.parse(script, errs)) a.runSide(act);
+		for (String e : errs) c.getSource().sendError(Text.literal(e));
+		return 1;
+	}
+
+	private static int spawn(CommandContext<ServerCommandSource> c, String skinNick) throws CommandSyntaxException {
+		ServerCommandSource src = c.getSource();
+		ActorManager m = FakeActorMod.MANAGER;
+		String name = getString(c, "name");
+		if (!name.matches("[A-Za-z0-9_]{1,16}")) throw err("Ник: 1–16 символов, латиница, цифры и _");
+		if (m.get(name) != null || src.getServer().getPlayerManager().getPlayer(name) != null) {
+			throw err("Игрок с ником " + name + " уже есть в игре");
+		}
+		ServerWorld world = src.getWorld();
+		Vec3d pos = src.getPosition();
+		Vec2f rot = src.getRotation();
+		UUID owner = src.getPlayer() != null ? src.getPlayer().getUuid() : null;
+		boolean explicit = skinNick != null;
+		String nick = explicit ? skinNick : name;
+		MinecraftServer server = src.getServer();
+
+		ok(src, "Создаю " + name + " (запрашиваю скин «" + nick + "»)...");
+		m.fetchSkin(nick).whenComplete((props, error) -> server.execute(() -> {
+			List<Property> skin = error == null ? props : null;
+			if (error != null && explicit) {
+				src.sendError(Text.literal("Скин «" + nick + "» не найден, беру стандартный"));
+			}
+			if (m.get(name) != null || server.getPlayerManager().getPlayer(name) != null) return;
+			try {
+				m.create(world, pos, rot.y, rot.x, name, skin, owner);
+				ok(src, name + " создан. Дальше: /actor do " + name + " goto me  или  /actor ai " + name + " <что делать>");
+			} catch (Exception e) {
+				FakeActorMod.LOG.error("spawn failed", e);
+				src.sendError(Text.literal("Не удалось создать: " + e));
+			}
+		}));
+		return 1;
+	}
+
+	private static int runScript(CommandContext<ServerCommandSource> c) throws CommandSyntaxException {
+		ActorPlayer a = actor(c);
+		List<String> errs = new ArrayList<>();
+		List<Action> acts = Script.parse(getString(c, "script"), errs);
+		if (!errs.isEmpty()) {
+			for (String e : errs) c.getSource().sendError(Text.literal(e));
+			return 0;
+		}
+		a.setActions(acts);
+		ok(c.getSource(), a.actorName + ": действий в сценарии — " + acts.size());
+		return acts.size();
+	}
+
+	private static int runAi(CommandContext<ServerCommandSource> c) throws CommandSyntaxException {
+		ActorPlayer a = actor(c);
+		ServerCommandSource src = c.getSource();
+		Config cfg = Config.load();
+		if (cfg.apiKey().isBlank()) {
+			throw err("Нет API-ключа. Впишите anthropicApiKey в " + Config.path() + " или задайте переменную ANTHROPIC_API_KEY");
+		}
+		MinecraftServer server = src.getServer();
+		ok(src, a.actorName + " думает...");
+		Ai.plan(a, getString(c, "prompt"), cfg).whenComplete((text, error) -> server.execute(() -> {
+			if (error != null) {
+				Throwable root = error.getCause() != null ? error.getCause() : error;
+				src.sendError(Text.literal("ИИ: " + root.getMessage()));
+				return;
+			}
+			if (a.isRemoved()) return;
+			List<String> errs = new ArrayList<>();
+			List<Action> acts = Script.parse(text, errs);
+			a.setActions(acts);
+			src.sendFeedback(() -> Text.literal("План ИИ (" + acts.size() + " действий):\n" + text.trim()).formatted(Formatting.GRAY), false);
+			for (String e : errs) src.sendError(Text.literal("Пропущено: " + e));
+		}));
+		return 1;
+	}
+}

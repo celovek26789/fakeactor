@@ -1,0 +1,19 @@
+{
+  "schemaVersion": 1,
+  "id": "fakeactor",
+  "version": "${version}",
+  "name": "Fake Actor",
+  "description": "Фейк-игрок для съёмок: сценарии, ИИ-промт, смена скина, превращение в любого моба.",
+  "authors": ["you"],
+  "license": "MIT",
+  "environment": "*",
+  "entrypoints": {
+    "main": ["dev.fakeactor.FakeActorMod"]
+  },
+  "depends": {
+    "fabricloader": ">=0.16.0",
+    "minecraft": "~1.21.4",
+    "java": ">=21",
+    "fabric-api": "*"
+  }
+}
