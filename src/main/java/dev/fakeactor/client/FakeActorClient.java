@@ -14,6 +14,12 @@ import org.lwjgl.glfw.GLFW;
 public class FakeActorClient implements ClientModInitializer {
 	private static KeyBinding menuKey, pointKey, stopKey;
 	private static int tutorialDelay;
+	private static final java.util.List<Object[]> LATER = new java.util.ArrayList<>();
+
+	/** Выполнить действие через указанное число тиков. */
+	public static void later(int ticks, Runnable r) {
+		LATER.add(new Object[]{ticks, r});
+	}
 
 	@Override
 	public void onInitializeClient() {
@@ -23,6 +29,16 @@ public class FakeActorClient implements ClientModInitializer {
 		stopKey = KeyBindingHelper.registerKeyBinding(new KeyBinding("key.fakeactor.stop", InputUtil.Type.KEYSYM, GLFW.GLFW_KEY_O, "category.fakeactor"));
 
 		ClientTickEvents.END_CLIENT_TICK.register(mc -> {
+			for (var it = LATER.iterator(); it.hasNext(); ) {
+				Object[] t = it.next();
+				int left = (Integer) t[0] - 1;
+				if (left <= 0) {
+					it.remove();
+					((Runnable) t[1]).run();
+				} else {
+					t[0] = left;
+				}
+			}
 			if (mc.player != null && mc.world != null && mc.currentScreen == null && !ClientSettings.tutorialSeen()) {
 				if (++tutorialDelay > 80) mc.setScreen(new TutorialScreen(null));
 			}
