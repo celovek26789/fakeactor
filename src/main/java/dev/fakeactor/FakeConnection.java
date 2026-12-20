@@ -5,7 +5,7 @@ import net.minecraft.network.NetworkSide;
 import net.minecraft.network.PacketCallbacks;
 import net.minecraft.network.listener.PacketListener;
 import net.minecraft.network.packet.Packet;
-import net.minecraft.network.state.NetworkState;
+import net.minecraft.network.NetworkState;
 
 /**
  * «Подключение», которое никуда не подключено: пакеты просто выбрасываются.
@@ -38,6 +38,6 @@ public class FakeConnection extends ClientConnection {
 	public <T extends PacketListener> void transitionInbound(NetworkState<T> state, T listener) {
 	}
 
-	public <T extends PacketListener> void transitionOutbound(NetworkState<T> state) {
+	public void transitionOutbound(NetworkState<?> state) {
 	}
 }
