@@ -37,7 +37,7 @@ public final class Payloads {
 	public record CamPayload(boolean on) implements CustomPayload {
 		public static final CustomPayload.Id<CamPayload> ID = new CustomPayload.Id<>(Identifier.of(FakeActorMod.ID, "cam"));
 		public static final PacketCodec<RegistryByteBuf, CamPayload> CODEC =
-				PacketCodec.tuple(PacketCodecs.BOOL, CamPayload::on, CamPayload::new);
+				PacketCodec.tuple(PacketCodecs.BOOLEAN, CamPayload::on, CamPayload::new);
 
 		@Override
 		public CustomPayload.Id<? extends CustomPayload> getId() {

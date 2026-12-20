@@ -88,8 +88,8 @@ public class MenuScreen extends Screen {
 		return l;
 	}
 
-	private ButtonWidget add(int x, int y, int w, String label, Runnable r) {
-		return addDrawableChild(ButtonWidget.builder(Text.literal(label), b -> r.run()).dimensions(x, y, w, 18).build());
+	private ButtonWidget add(int x, int y, int w, int h, String label, Runnable r) {
+		return addDrawableChild(ButtonWidget.builder(Text.literal(label), b -> r.run()).dimensions(x, y, w, h).build());
 	}
 
 	private TextFieldWidget field(int x, int y, int w, String hint, String val, Consumer<String> onChange) {
