@@ -23,7 +23,7 @@ public final class Script {
 			tp <x y z | me | ник>
 			morph <моб | ник | off>           — превратиться в моба или показать скин игрока
 			skin <ник>                        — сменить скин
-			nametag on/off                    — ник над головой""";
+			nametag on/off                    — ник над головой\n			play <анимация> [loop] [relative] — проиграть записанное движение""";
 
 	private static final Map<String, String> ALIAS = new HashMap<>();
 
@@ -40,6 +40,7 @@ public final class Script {
 		for (String s : List.of("превратись", "морф")) ALIAS.put(s, "morph");
 		for (String s : List.of("скин")) ALIAS.put(s, "skin");
 		for (String s : List.of("тп", "teleport")) ALIAS.put(s, "tp");
+		for (String s : List.of("играй", "анимация", "anim")) ALIAS.put(s, "play");
 	}
 
 	/**
@@ -116,6 +117,17 @@ public final class Script {
 				String[] t = rest.split("\\s+");
 				if (t.length < 2) throw new IllegalArgumentException("equip <слот> <предмет>");
 				return new Actions.Equip(slot(t[0]), t[1]);
+			}
+			case "play": {
+				String[] t = rest.split("\\s+");
+				if (rest.isEmpty()) throw new IllegalArgumentException("play <анимация> [loop] [relative]");
+				boolean loop = false, relative = false;
+				for (int k = 1; k < t.length; k++) {
+					String o = t[k].toLowerCase(Locale.ROOT);
+					if (o.equals("loop") || o.equals("цикл")) loop = true;
+					else if (o.equals("relative") || o.equals("rel") || o.equals("относительно")) relative = true;
+				}
+				return new Actions.Play(t[0], loop, relative);
 			}
 			case "morph":
 				if (rest.isEmpty()) throw new IllegalArgumentException("morph: укажите моба, ник или off");

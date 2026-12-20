@@ -207,6 +207,7 @@ public class ActorManager {
 	// ---------- ник над головой ----------
 
 	public void setNametag(ActorPlayer p, boolean visible) {
+		p.nametagHidden = !visible;
 		Scoreboard sb = server.getScoreboard();
 		Team team = sb.getTeam(TEAM_NAME);
 		if (visible) {

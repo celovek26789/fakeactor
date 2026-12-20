@@ -26,6 +26,8 @@ public class ActorPlayer extends ServerPlayerEntity {
 	public Identifier morphId;
 
 	public boolean sprintDefault;
+	public String playingAnim = "";
+	public boolean nametagHidden;
 
 	private final ArrayDeque<Action> queue = new ArrayDeque<>();
 	private final List<Action> side = new ArrayList<>();
@@ -58,6 +60,10 @@ public class ActorPlayer extends ServerPlayerEntity {
 		sidewaysSpeed = 0;
 		setJumping(false);
 		setSprinting(false);
+		if (!playingAnim.isEmpty()) {
+			playingAnim = "";
+			setNoGravity(false);
+		}
 	}
 
 	public boolean isBusy() {

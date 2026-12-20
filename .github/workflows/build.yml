@@ -25,7 +25,7 @@ jobs:
           J=$(find ~ /home/runner -name '*.jar' -path '*loom*' \( -name '*minecraft-merged*' -o -name '*minecraft-*named*' \) 2>/dev/null | head -1)
           echo "JAR=$J"
           unzip -l "$J" | grep -E "network/(state/)?[A-Za-z]*(State|Phase|Protocol)[A-Za-z]*\.class" | head -30
-          javap -cp "$J" -public net.minecraft.network.ClientConnection | grep -E "send|transition|disable|handleDisc|flush|ClientConnection\(" 
+          while read -r cls; do [ -z "$cls" ] && continue; echo "=== $cls"; javap -cp "$J" -public "$cls" | head -250; done < .ci/inspect.txt
       - name: Fail if build failed
         if: steps.build.outcome == 'failure'
         run: exit 1

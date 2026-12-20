@@ -403,4 +403,68 @@ public final class Actions {
 			return skin.tick(p);
 		}
 	}
+
+	/** play <анимация> [loop] [relative] — воспроизвести записанное движение. */
+	public static class Play implements Action {
+		private final String name;
+		private final boolean loop, relative;
+		private Animation a;
+		private int i;
+		private Vec3d off = Vec3d.ZERO;
+		private boolean init;
+
+		public Play(String name, boolean loop, boolean relative) {
+			this.name = name;
+			this.loop = loop;
+			this.relative = relative;
+		}
+
+		private void finish(ActorPlayer p) {
+			p.setNoGravity(false);
+			p.playingAnim = "";
+		}
+
+		public boolean tick(ActorPlayer p) {
+			if (!init) {
+				a = AnimStore.get(name);
+				if (a == null || a.frames.isEmpty()) {
+					p.warn("play: нет анимации «" + name + "»");
+					return true;
+				}
+				init = true;
+				double[] f0 = a.frames.get(0);
+				if (relative) off = new Vec3d(p.getX() - f0[0], p.getY() - f0[1], p.getZ() - f0[2]);
+				p.setNoGravity(true);
+				p.playingAnim = name;
+			}
+			double[] f = a.frames.get(i);
+			p.refreshPositionAndAngles(f[0] + off.x, f[1] + off.y, f[2] + off.z, (float) f[3], (float) f[4]);
+			p.setHeadYaw((float) f[5]);
+			p.setBodyYaw((float) f[6]);
+			int fl = (int) f[7];
+			p.setSneaking((fl & Animation.SNEAK) != 0);
+			if ((fl & Animation.SPRINT) != 0) p.setSprinting(true);
+			p.setOnGround((fl & Animation.GROUND) != 0);
+			if ((fl & Animation.SWING) != 0) p.swingHand(Hand.MAIN_HAND, true);
+			String it = a.items.get(i);
+			if (it != null) {
+				Identifier id = id(it);
+				if (id != null && Registries.ITEM.containsId(id) && !it.endsWith(":air")) {
+					p.equipStack(EquipmentSlot.MAINHAND, new ItemStack(Registries.ITEM.get(id)));
+				} else {
+					p.equipStack(EquipmentSlot.MAINHAND, ItemStack.EMPTY);
+				}
+			}
+			p.setVelocity(Vec3d.ZERO);
+			if (++i >= a.frames.size()) {
+				if (loop) {
+					i = 0;
+					return false;
+				}
+				finish(p);
+				return true;
+			}
+			return false;
+		}
+	}
 }

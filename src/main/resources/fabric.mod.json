@@ -8,7 +8,8 @@
   "license": "MIT",
   "environment": "*",
   "entrypoints": {
-    "main": ["dev.fakeactor.FakeActorMod"]
+    "main": ["dev.fakeactor.FakeActorMod"],
+    "client": ["dev.fakeactor.client.FakeActorClient"]
   },
   "depends": {
     "fabricloader": ">=0.16.0",

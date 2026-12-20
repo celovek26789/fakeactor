@@ -19,6 +19,10 @@ import net.minecraft.util.math.Vec3d;
 
 import java.util.*;
 
+import com.mojang.brigadier.arguments.BoolArgumentType;
+import com.mojang.brigadier.arguments.DoubleArgumentType;
+import com.mojang.brigadier.arguments.IntegerArgumentType;
+
 import static com.mojang.brigadier.arguments.StringArgumentType.getString;
 import static com.mojang.brigadier.arguments.StringArgumentType.greedyString;
 import static com.mojang.brigadier.arguments.StringArgumentType.word;
@@ -108,6 +112,79 @@ public final class ActorCommand {
 										.executes(c -> side(c, "morph " + getString(c, "target"))))))
 				.then(literal("tp")
 						.then(argument("name", word()).suggests(NAMES).executes(c -> side(c, "tp me"))))
+				.then(literal("run")
+						.then(argument("name", word()).suggests(NAMES)
+								.then(argument("script", greedyString()).executes(c -> side(c, getString(c, "script"))))))
+				.then(literal("record")
+						.then(literal("start")
+								.then(argument("anim", word()).executes(c -> recStart(c, null))
+										.then(argument("scene", word()).executes(c -> recStart(c, getString(c, "scene"))))))
+						.then(literal("stop").executes(ActorCommand::recStop)))
+				.then(literal("anim")
+						.then(literal("delete").then(argument("anim", word()).executes(c -> {
+							boolean ok = AnimStore.delete(getString(c, "anim"));
+							ok(c.getSource(), ok ? "Анимация удалена" : "Такой анимации нет");
+							return ok ? 1 : 0;
+						})))
+						.then(literal("list").executes(c -> {
+							for (Animation an : AnimStore.all()) ok(c.getSource(), an.name + " — " + an.ticks() / 20.0 + " с");
+							return 1;
+						})))
+				.then(literal("scene")
+						.then(literal("create").then(argument("scene", word()).executes(c -> {
+							String n = getString(c, "scene");
+							if (!AnimStore.validName(n)) throw err("Имя: латиница, цифры, _ - .");
+							SceneStore.create(n);
+							ok(c.getSource(), "Сцена создана: " + n);
+							return 1;
+						})))
+						.then(literal("delete").then(argument("scene", word()).executes(c -> {
+							boolean ok = SceneStore.delete(getString(c, "scene"));
+							ok(c.getSource(), ok ? "Сцена удалена" : "Такой сцены нет");
+							return ok ? 1 : 0;
+						})))
+						.then(literal("add").then(argument("scene", word())
+								.then(argument("actor", word()).then(argument("anim", word())
+										.then(argument("delay", DoubleArgumentType.doubleArg(0, 600))
+												.then(argument("loop", BoolArgumentType.bool())
+														.then(argument("relative", BoolArgumentType.bool()).executes(c -> {
+															Scene sc = SceneStore.get(getString(c, "scene"));
+															if (sc == null) throw err("Нет такой сцены");
+															Scene.Entry e = new Scene.Entry();
+															e.actor = getString(c, "actor");
+															e.anim = getString(c, "anim");
+															e.delay = DoubleArgumentType.getDouble(c, "delay");
+															e.loop = BoolArgumentType.getBool(c, "loop");
+															e.relative = BoolArgumentType.getBool(c, "relative");
+															sc.entries.add(e);
+															SceneStore.save(sc);
+															ok(c.getSource(), "Добавлено в сцену " + sc.name);
+															return 1;
+														}))))))))
+						.then(literal("remove").then(argument("scene", word())
+								.then(argument("index", IntegerArgumentType.integer(0)).executes(c -> {
+									Scene sc = SceneStore.get(getString(c, "scene"));
+									int i = IntegerArgumentType.getInteger(c, "index");
+									if (sc == null || i >= sc.entries.size()) throw err("Нет такой записи");
+									sc.entries.remove(i);
+									SceneStore.save(sc);
+									return 1;
+								}))))
+						.then(literal("play").then(argument("scene", word()).executes(c -> {
+							Scene sc = SceneStore.get(getString(c, "scene"));
+							if (sc == null) throw err("Нет такой сцены");
+							List<String> errs = new ArrayList<>();
+							int n = SceneStore.play(FakeActorMod.MANAGER, sc, errs);
+							for (String e : errs) c.getSource().sendError(Text.literal(e));
+							ok(c.getSource(), "Сцена «" + sc.name + "»: запущено актёров — " + n);
+							return n;
+						})))
+						.then(literal("stop").then(argument("scene", word()).executes(c -> {
+							Scene sc = SceneStore.get(getString(c, "scene"));
+							if (sc == null) throw err("Нет такой сцены");
+							SceneStore.stop(FakeActorMod.MANAGER, sc);
+							return 1;
+						}))))
 				.then(literal("nametag")
 						.then(argument("name", word()).suggests(NAMES)
 								.then(literal("on").executes(c -> side(c, "nametag on")))
@@ -162,6 +239,32 @@ public final class ActorCommand {
 				src.sendError(Text.literal("Не удалось создать: " + e));
 			}
 		}));
+		return 1;
+	}
+
+	private static int recStart(CommandContext<ServerCommandSource> c, String scene) throws CommandSyntaxException {
+		ServerPlayerEntity p = c.getSource().getPlayerOrThrow();
+		String e = Recorder.start(p, getString(c, "anim"));
+		if (e != null) throw err(e);
+		ok(c.getSource(), "● Запись идёт. Остановить: /actor record stop (или клавиша O)");
+		if (scene != null) {
+			Scene sc = SceneStore.get(scene);
+			if (sc == null) {
+				c.getSource().sendError(Text.literal("Сцена " + scene + " не найдена"));
+			} else {
+				List<String> errs = new ArrayList<>();
+				SceneStore.play(FakeActorMod.MANAGER, sc, errs);
+				for (String er : errs) c.getSource().sendError(Text.literal(er));
+			}
+		}
+		return 1;
+	}
+
+	private static int recStop(CommandContext<ServerCommandSource> c) throws CommandSyntaxException {
+		ServerPlayerEntity p = c.getSource().getPlayerOrThrow();
+		Animation a = Recorder.stop(p);
+		if (a == null) throw err("Запись не идёт или она пустая");
+		ok(c.getSource(), "Записано «" + a.name + "»: " + a.ticks() + " кадров (" + String.format("%.1f", a.ticks() / 20.0) + " с)");
 		return 1;
 	}
 
