@@ -6,6 +6,7 @@
   "description": "Фейк-игрок для съёмок: сценарии, ИИ-промт, смена скина, превращение в любого моба.",
   "authors": ["you"],
   "license": "MIT",
+  "icon": "assets/fakeactor/icon.png",
   "environment": "*",
   "entrypoints": {
     "main": ["dev.fakeactor.FakeActorMod"],
