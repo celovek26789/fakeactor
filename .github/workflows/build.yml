@@ -15,6 +15,18 @@ jobs:
         with:
           gradle-version: 8.12
       - run: gradle build --no-daemon
+        continue-on-error: true
+        id: build
+      - name: Inspect mapped Minecraft jar
+        if: always()
+        run: |
+          J=$(find ~ /home/runner -name '*.jar' -path '*loom*' \( -name '*minecraft-merged*' -o -name '*minecraft-*named*' \) 2>/dev/null | head -1)
+          echo "JAR=$J"
+          unzip -l "$J" | grep -E "network/(state/)?[A-Za-z]*(State|Phase|Protocol)[A-Za-z]*\.class" | head -30
+          javap -cp "$J" -public net.minecraft.network.ClientConnection | grep -E "send|transition|disable|handleDisc|flush|ClientConnection\(" 
+      - name: Fail if build failed
+        if: steps.build.outcome == 'failure'
+        run: exit 1
       - uses: actions/upload-artifact@v4
         with:
           name: fakeactor-jar
